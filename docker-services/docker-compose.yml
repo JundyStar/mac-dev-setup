@@ -1,0 +1,116 @@
+services:
+  # etcd 服务
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.9
+    container_name: etcd-server
+    restart: unless-stopped
+    ports:
+      # 客户端 API 端口
+      - "2379:2379"
+      # 节点间通信端口
+      - "2380:2380"
+    volumes:
+      # etcd 数据持久化
+      - etcd_data:/etcd-data
+    environment:
+      - ETCD_NAME=default
+      - ETCD_DATA_DIR=/etcd-data
+      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
+      - ETCD_ADVERTISE_CLIENT_URLS=http://127.0.0.1:2379
+      - ETCD_LISTEN_PEER_URLS=http://0.0.0.0:2380
+      - ETCD_INITIAL_ADVERTISE_PEER_URLS=http://127.0.0.1:2380
+      - ETCD_INITIAL_CLUSTER=default=http://127.0.0.1:2380
+      - ETCD_INITIAL_CLUSTER_TOKEN=etcd-cluster-1
+      - ETCD_INITIAL_CLUSTER_STATE=new
+    networks:
+      - dev_network
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MySQL 服务
+  mysql:
+    image: mysql:8.0  # 使用 MySQL 8.0 稳定版本
+    container_name: mysql-server
+    restart: unless-stopped
+    environment:
+      # MySQL root 用户密码（建议修改为更安全的密码）
+      MYSQL_ROOT_PASSWORD: root123456
+      # 创建默认数据库
+      MYSQL_DATABASE: mydb
+      # 创建默认用户（可选）
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: app123456
+      # 时区设置
+      TZ: Asia/Shanghai
+    ports:
+      # 映射端口：主机端口:容器端口
+      # 注意：项目配置中使用 3307 端口，这里映射到 3307
+      - "33060:3306"
+    volumes:
+      # 数据持久化：将 MySQL 数据目录挂载到主机
+      - mysql_data:/var/lib/mysql
+      # MySQL 配置文件（可选，如需要自定义配置）
+      # - ./mysql/conf.d:/etc/mysql/conf.d
+    networks:
+      - dev_network
+    command: 
+      # 设置默认字符集为 utf8mb4，支持中文和 emoji
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      # 禁用严格模式（可选）
+      # - --sql_mode=""
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis 服务
+  redis:
+    image: redis:7.2-alpine  # 使用 Redis 7.2 Alpine 版本（体积小）
+    container_name: redis-server
+    restart: unless-stopped
+    ports:
+      # 映射端口：主机端口:容器端口
+      # 注意：项目配置中使用多个 Redis 端口（60003-60007），这里映射基础端口
+      # 如果需要多个 Redis 实例，可以添加更多服务
+      - "63790:6379"
+    volumes:
+      # Redis 数据持久化
+      - redis_data:/data
+      # Redis 配置文件（可选）
+      # - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - dev_network
+    command: 
+      # Redis 配置命令（如果需要密码，取消注释下一行）
+      # redis-server --requirepass redis123456
+      # 启用 AOF 持久化（可选）
+      # redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# 数据卷定义（数据持久化）
+volumes:
+  etcd_data:
+    driver: local
+    name: etcd_data
+  mysql_data:
+    driver: local
+    name: mysql_data
+  redis_data:
+    driver: local
+    name: redis_data
+
+# 网络定义
+networks:
+  dev_network:
+    driver: bridge
+    name: dev_network
+
